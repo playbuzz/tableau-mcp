@@ -198,24 +198,32 @@ export class TableauAccessTokenValidator extends AccessTokenValidator {
       // (enforced by the schema). aud holds the resource URL and is never used as the client ID.
       const oauthClientId = client_id;
 
-      const restApi = new RestApi({
-        maxRequestTimeoutMs: this.config.maxRequestTimeoutMs,
-      });
-
-      restApi.setBearerToken(token);
-      const sessionResult = await restApi.authenticatedServerMethods.getCurrentServerSession();
-      if (sessionResult.isErr()) {
-        log({
-          message: 'Tableau access token validation error',
-          level: 'error',
-          logger: 'oauth',
-          data: sessionResult.error,
+      // ponytail: only hit Tableau's session endpoint when the token lacks a userId claim.
+      // Tokens for MFA users already carry https://tableau.com/userId, and our Okta-issued
+      // bearer is not accepted by Tableau's REST API directly (401002). Upstream made this call
+      // unconditional purely to populate siteName; we fall back to the configured site instead.
+      // Re-reconcile on next upstream sync (diverges from #369/#409).
+      let siteName = this.config.siteName;
+      if (!userId) {
+        const restApi = new RestApi({
+          maxRequestTimeoutMs: this.config.maxRequestTimeoutMs,
         });
-        return new Err('Invalid or expired access token');
-      }
 
-      userId ??= sessionResult.value.user.id;
-      const siteName = sessionResult.value.site.contentUrl || '';
+        restApi.setBearerToken(token);
+        const sessionResult = await restApi.authenticatedServerMethods.getCurrentServerSession();
+        if (sessionResult.isErr()) {
+          log({
+            message: 'Tableau access token validation error',
+            level: 'error',
+            logger: 'oauth',
+            data: sessionResult.error,
+          });
+          return new Err('Invalid or expired access token');
+        }
+
+        userId = sessionResult.value.user.id;
+        siteName = sessionResult.value.site.contentUrl || '';
+      }
 
       const tableauAuthInfo: TableauAuthInfo = {
         type: 'Bearer',

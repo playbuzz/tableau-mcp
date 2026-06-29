@@ -122,7 +122,7 @@ describe('TableauAccessTokenValidator', () => {
       expect(result.isErr()).toBe(true);
     });
 
-    it('maps token claims to tableauAuthInfo correctly', async () => {
+    it('maps token claims to tableauAuthInfo correctly and skips the Tableau session call when the token carries a userId', async () => {
       const token = makeBearer(basePayload());
       const result = await validator.validate(token);
 
@@ -132,7 +132,9 @@ describe('TableauAccessTokenValidator', () => {
       expect(extra.type).toBe('Bearer');
       expect(extra.username).toBe('user@example.com');
       expect(extra.siteId).toBe('abc123');
-      expect(extra.siteName).toBe('default-site');
+      // ponytail (fork): userId claim present → no Tableau session lookup → siteName falls back
+      // to the configured SITE_NAME (empty here). Avoids a doomed Tableau call on every request.
+      expect(extra.siteName).toBe('');
       expect(extra.userId).toBe('uid-1');
     });
 
@@ -207,7 +209,9 @@ describe('TableauAccessTokenValidator', () => {
             },
           }) as unknown as RestApi,
       );
-      const token = makeBearer(basePayload());
+      // Session is only consulted when the token lacks a userId claim.
+      const { 'https://tableau.com/userId': _userId, ...payloadWithoutUserId } = basePayload();
+      const token = makeBearer(payloadWithoutUserId);
 
       const result = await validator.validate(token);
 
@@ -236,7 +240,9 @@ describe('TableauAccessTokenValidator', () => {
             },
           }) as unknown as RestApi,
       );
-      const token = makeBearer(basePayload());
+      // Session is only consulted when the token lacks a userId claim.
+      const { 'https://tableau.com/userId': _userId, ...payloadWithoutUserId } = basePayload();
+      const token = makeBearer(payloadWithoutUserId);
 
       const result = await validator.validate(token);
 
@@ -265,7 +271,9 @@ describe('TableauAccessTokenValidator', () => {
             },
           }) as unknown as RestApi,
       );
-      const token = makeBearer(basePayload());
+      // Session is only consulted when the token lacks a userId claim.
+      const { 'https://tableau.com/userId': _userId, ...payloadWithoutUserId } = basePayload();
+      const token = makeBearer(payloadWithoutUserId);
 
       const result = await validator.validate(token);
 

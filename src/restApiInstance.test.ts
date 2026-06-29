@@ -127,7 +127,7 @@ describe('restApiInstance', () => {
       expect(restApi.signOut).toHaveBeenCalled();
     });
 
-    it('should set bearer token when auth is OAuth with Bearer token', async () => {
+    it('should sign in via jwt-passthrough when auth is OAuth with Bearer token', async () => {
       vi.stubEnv('AUTH', 'oauth');
       vi.stubEnv('OAUTH_ISSUER', 'http://127.0.0.1:3927');
       vi.stubEnv('OAUTH_JWE_PRIVATE_KEY', 'test-private-key');
@@ -150,9 +150,15 @@ describe('restApiInstance', () => {
       });
 
       expect(RestApi.host).toBe(mockHost);
-      expect(restApi.setBearerToken).toHaveBeenCalledWith('abc123|xyz789|site-luid');
-      expect(restApi.signIn).not.toHaveBeenCalled();
-      expect(restApi.signOut).not.toHaveBeenCalled();
+      // OBO flow: the inbound bearer JWT is exchanged via /auth/signin (Tableau REST does not
+      // accept it as Authorization: Bearer), then the session is signed out when the request ends.
+      expect(restApi.signIn).toHaveBeenCalledWith({
+        type: 'jwt-passthrough',
+        siteName: 'tc25',
+        jwt: 'abc123|xyz789|site-luid',
+      });
+      expect(restApi.setBearerToken).not.toHaveBeenCalled();
+      expect(restApi.signOut).toHaveBeenCalled();
     });
 
     it('should set credentials when auth is OAuth with X-Tableau-Auth token', async () => {
